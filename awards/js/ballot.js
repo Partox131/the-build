@@ -1,6 +1,6 @@
 import { getStore, StoreError } from "./store.js";
-import { EVENT, CATEGORIES, MAX_POINTS } from "./data.js";
-import { $, $$, esc, TIERS, fmtLock, countdown, demoBanner, tick } from "./common.js";
+import { EVENT, CATEGORIES, MAX_POINTS, GOTY_ID, applyPoints, ptsLabel } from "./data.js";
+import { $, $$, esc, tiers, tierRank, fmtLock, countdown, demoBanner, tick } from "./common.js";
 import { standings } from "./scoring.js";
 
 const app = $("#app");
@@ -21,10 +21,14 @@ const isOpen = () => Date.now() < config.lockAt;
 const myName = () => players.find((p) => p.id === me?.ballotId)?.name || "";
 
 /* ───────── boot ───────── */
-(async function boot() {
-  $("#legend").innerHTML = TIERS.map((t) =>
-    `<span class="pts" data-p="${t.points}">${t.points} pt${t.points > 1 ? "s" : ""} · ${esc(t.title)}</span>`).join("")
+function renderLegend() {
+  $("#legend").innerHTML = tiers().map((t) =>
+    `<span class="pts" data-t="${tierRank(t.points)}">${ptsLabel(t.points)} · ${esc(t.title)}</span>`).join("")
     + `<span class="pts">Max ${MAX_POINTS} pts</span>`;
+}
+
+(async function boot() {
+  renderLegend();
 
   try {
     store = await getStore();
@@ -34,7 +38,15 @@ const myName = () => players.find((p) => p.id === me?.ballotId)?.name || "";
   }
   demoBanner(store);
 
-  store.watchConfig((c) => { config = c; maybeRerender(true); });
+  store.watchConfig((c) => {
+    const visibleChange = JSON.stringify(c.points || null) !== JSON.stringify(config.points || null)
+      || c.tiebreakAnswer !== config.tiebreakAnswer;
+    config = c;
+    applyPoints(c.points);
+    renderLegend();
+    // Re-render the ballot only when something on it changed, so typing isn't interrupted.
+    maybeRerender(visibleChange);
+  });
   store.watchResults((r) => { results = r; if (me && !isOpen()) render(); });
   store.watchPlayers((p) => { players = p; const n = $("#who-name"); if (n) n.textContent = myName(); if (me && !isOpen()) renderSummary(); });
 
@@ -131,7 +143,7 @@ function render() {
       ${open ? `<div class="progress"><i id="prog" style="width:${(count / TOTAL) * 100}%"></i></div>` : ""}
     </div>
     <div id="summary"></div>
-    ${TIERS.map((t) => tierHTML(t, open)).join("")}
+    ${tiers().map((t) => tierHTML(t, open)).join("")}
     ${tiebreakHTML(open)}
     ${open ? `<p class="note" style="text-align:center;margin-top:24px">Picks save automatically. You can change them until they lock.</p>` : ""}
   `;
@@ -149,12 +161,10 @@ function render() {
 }
 
 function tierHTML(t, open) {
-  const cats = CATEGORIES.filter((c) => c.points === t.points);
-  if (!cats.length) return "";
   return `
     <div class="tier"><h2>${esc(t.title)}</h2><span class="rule"></span>
-      <span class="pts" data-p="${t.points}">${t.points} pt${t.points > 1 ? "s" : ""} each</span></div>
-    ${cats.map((c) => catHTML(c, open)).join("")}`;
+      <span class="pts" data-t="${tierRank(t.points)}">${ptsLabel(t.points)}${t.cats.length > 1 ? " each" : ""}</span></div>
+    ${t.cats.map((c) => catHTML(c, open)).join("")}`;
 }
 
 function catHTML(c, open) {
@@ -166,12 +176,12 @@ function catHTML(c, open) {
     else if (mine === res.winner) verdict = `<span class="verdict good">+${c.points} ✓</span>`;
     else verdict = `<span class="verdict bad">${mine ? "✗ Missed" : "No pick"}</span>`;
   }
-  const cls = ["card", "cat", c.points === 5 ? "goty" : "", open && !mine ? "unpicked" : ""].join(" ");
+  const cls = ["card", "cat", c.id === GOTY_ID ? "goty" : "", open && !mine ? "unpicked" : ""].join(" ");
   return `
     <section class="${cls}" id="cat-${c.id}">
       <div class="cat-head"><h3>${esc(c.name)}</h3>
         <div style="display:flex;gap:10px;align-items:center">${verdict}
-        <span class="pts" data-p="${c.points}">${c.points} pt${c.points > 1 ? "s" : ""}</span></div></div>
+        <span class="pts" data-t="${tierRank(c.points)}">${ptsLabel(c.points)}</span></div></div>
       <div class="noms">
         ${c.nominees.map((n) => {
           const won = res && res.winner === n.id;

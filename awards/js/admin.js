@@ -1,6 +1,6 @@
 import { getStore } from "./store.js";
-import { EVENT, CATEGORIES, CAT_BY_ID } from "./data.js";
-import { $, $$, esc, fmtLock, countdown, phase, demoBanner, tick } from "./common.js";
+import { EVENT, CATEGORIES, CAT_BY_ID, DEFAULT_POINTS, MAX_ALLOWED_POINTS, applyPoints, ptsLabel } from "./data.js";
+import { $, $$, esc, tierRank, fmtLock, countdown, phase, demoBanner, tick } from "./common.js";
 import { standings, pickSplit } from "./scoring.js";
 
 const app = $("#app");
@@ -55,6 +55,7 @@ function startAdmin() {
   app.innerHTML = `
     <div class="admin-grid">
       <div class="card" id="settings"></div>
+      <div class="card" id="pointsCard"></div>
       <div class="card">
         <div class="cat-head"><h3>Awards</h3><span class="note" id="progress"></span></div>
         <div class="tools">
@@ -77,7 +78,11 @@ function startAdmin() {
   $("#signout")?.addEventListener("click", (e) => { e.preventDefault(); store.admin.signOut().then(() => location.reload()); });
   if (store.mode === "demo") renderDemo();
 
-  store.watchConfig((c) => { config = c; renderSettings(); renderPlayers(); });
+  store.watchConfig((c) => {
+    config = c;
+    applyPoints(c.points);
+    renderSettings(); renderPoints(); renderAwards(); renderPlayers();
+  });
   store.watchResults((r) => { results = r; renderAwards(); renderPlayers(); renderSettings(); });
   store.watchPlayers((p) => { players = p; renderPlayers(); renderAwards(); });
   store.watchBallots((b) => { ballots = b; renderPlayers(); renderAwards(); }, (e) => console.warn("ballots", e));
@@ -154,6 +159,72 @@ function renderPhaseChip() {
     : `Locked since ${fmtLock(config.lockAt)}. Ballots are now visible on the scoreboard.`;
 }
 
+/* ───────── points per category ───────── */
+let ptsDirty = false;
+
+function renderPoints() {
+  const el = $("#pointsCard");
+  if (!el) return;
+  if (!el.dataset.built) {
+    el.dataset.built = "1";
+    el.innerHTML = `
+      <details id="ptsBox">
+        <summary><h3>Points per category</h3><span class="note" id="ptsTotal"></span><span class="note">Edit ▾</span></summary>
+        <p class="note">Change any category's points (0–${MAX_ALLOWED_POINTS}), then press Save. Everyone's scores update right away,
+          including awards already given. The ballot groups categories by their points.</p>
+        <div class="pgrid">${CATEGORIES.map((c) => `
+          <label class="prow"><span>${esc(c.name)}</span>
+            <input class="input" type="number" inputmode="numeric" min="0" max="${MAX_ALLOWED_POINTS}" step="1" data-cat="${c.id}"></label>`).join("")}
+        </div>
+        <div class="tools" style="margin-top:14px">
+          <button class="btn small" id="savePts" type="button">Save points</button>
+          <button class="btn ghost small" id="resetPts" type="button">Reset to defaults</button>
+          <span class="note" id="ptsMsg"></span>
+        </div>
+      </details>`;
+    el.addEventListener("input", () => { ptsDirty = true; updatePtsTotal(); $("#ptsMsg").textContent = "Unsaved changes"; });
+    $("#savePts").onclick = () => savePoints(readPts());
+    $("#resetPts").onclick = () => {
+      if (!confirm("Reset every category to its default points?")) return;
+      savePoints({ map: { ...DEFAULT_POINTS }, bad: null });
+    };
+  }
+  if (!ptsDirty) $$("input[data-cat]", el).forEach((i) => { i.value = CAT_BY_ID[i.dataset.cat].points; });
+  updatePtsTotal();
+}
+
+function readPts() {
+  const map = {};
+  let bad = null;
+  $$("#pointsCard input[data-cat]").forEach((i) => {
+    const v = Number(i.value);
+    if (i.value.trim() === "" || !Number.isInteger(v) || v < 0 || v > MAX_ALLOWED_POINTS) bad ||= i;
+    map[i.dataset.cat] = v;
+  });
+  return { map, bad };
+}
+
+function updatePtsTotal() {
+  const { map } = readPts();
+  const total = Object.values(map).reduce((s, v) => s + (Number.isInteger(v) && v > 0 ? v : 0), 0);
+  $("#ptsTotal").textContent = `Max ${total} pts`;
+}
+
+async function savePoints({ map, bad }) {
+  if (bad) { bad.focus(); return alert(`Points must be whole numbers from 0 to ${MAX_ALLOWED_POINTS}.`); }
+  const btn = $("#savePts");
+  btn.disabled = true;
+  try {
+    await store.admin.setConfig({ points: map });
+    ptsDirty = false;
+    $("#ptsMsg").textContent = "";
+    renderPoints();
+    flash("Points saved");
+  } catch (e) {
+    console.error(e); alert("Couldn't save — check your connection.");
+  } finally { btn.disabled = false; }
+}
+
 /* ───────── awards ───────── */
 function renderAwards() {
   const box = $("#awards");
@@ -168,7 +239,7 @@ function renderAwards() {
     const split = pickSplit(c.id, ballots);
     return `
       <section class="card acat${win ? " done" : ""}">
-        <div class="cat-head"><h3>${esc(c.name)}</h3><span class="pts" data-p="${c.points}">${c.points} pt${c.points > 1 ? "s" : ""}</span></div>
+        <div class="cat-head"><h3>${esc(c.name)}</h3><span class="pts" data-t="${tierRank(c.points)}">${ptsLabel(c.points)}</span></div>
         <div class="anoms">
           ${c.nominees.map((n) => {
             const who = (split[n.id] || []).map((id) => nameOf[id] || id);

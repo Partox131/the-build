@@ -6,12 +6,23 @@ export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
 
-export const TIERS = [
-  { points: 5, title: "The Big One" },
-  { points: 3, title: "Headliners" },
-  { points: 2, title: "Genre & Fan Favourites" },
-  { points: 1, title: "Deep Cuts" },
-];
+const TIER_TITLES = { 3: "Headliners", 2: "Genre & Fan Favourites", 1: "Deep Cuts", 0: "Just for Fun" };
+
+// Categories grouped by their current point value, highest first (point values can be edited by the host).
+// The highest-value group is always "The Big One".
+export function tiers() {
+  const values = [...new Set(CATEGORIES.map((c) => c.points))].sort((a, b) => b - a);
+  return values.map((points, i) => ({
+    points,
+    title: i === 0 && points > 0 ? "The Big One" : TIER_TITLES[points] || `Worth ${points} Points`,
+    cats: CATEGORIES.filter((c) => c.points === points),
+  }));
+}
+
+// 0 = highest-value group, 1 = next… (drives badge colour, so the top group is always gold)
+export function tierRank(points) {
+  return [...new Set(CATEGORIES.map((c) => c.points))].sort((a, b) => b - a).indexOf(points);
+}
 
 export function fmtLock(ms) {
   return new Date(ms).toLocaleString(undefined, {

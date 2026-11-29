@@ -154,7 +154,24 @@ export const CATEGORIES = [
 ];
 
 export const CAT_BY_ID = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
-export const MAX_POINTS = CATEGORIES.reduce((s, c) => s + c.points, 0);
+export const GOTY_ID = "game-of-the-year";
+
+// Points above are the defaults. The host can override them from the admin page; the
+// override map lives in Firestore (config/event.points) and every page applies it here.
+export const DEFAULT_POINTS = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.points]));
+export const MAX_ALLOWED_POINTS = 99;
+export let MAX_POINTS = 0;
+
+export function applyPoints(map) {
+  for (const c of CATEGORIES) {
+    const v = map?.[c.id];
+    c.points = Number.isInteger(v) && v >= 0 && v <= MAX_ALLOWED_POINTS ? v : DEFAULT_POINTS[c.id];
+  }
+  MAX_POINTS = CATEGORIES.reduce((s, c) => s + c.points, 0);
+}
+applyPoints(null);
+
+export const ptsLabel = (p) => `${p} pt${p === 1 ? "" : "s"}`;
 
 export function nomineeName(catId, nomId) {
   const n = CAT_BY_ID[catId]?.nominees.find((x) => x.id === nomId);
