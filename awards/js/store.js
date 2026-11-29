@@ -9,7 +9,7 @@
 //   results  { [catId]: { winner: nomineeId, at: ms } }
 
 import { FIREBASE_CONFIG } from "./config.js";
-import { EVENT, CATEGORIES, slug } from "./data.js";
+import { EVENT, CATEGORIES, GOTY_ID, slug } from "./data.js";
 
 const DEFAULT_LOCK = Date.parse(EVENT.defaultLockAt);
 export const nameToId = (name) => slug(name).slice(0, 32);
@@ -39,7 +39,7 @@ function makePreviewState() {
     secrets[id] = "0000";
   }
   // About 40% of the show done, given 4 minutes apart. Game of the Year always comes last.
-  const pool = CATEGORIES.filter((c) => c.points < 5).sort(() => Math.random() - 0.5).slice(0, 12);
+  const pool = CATEGORIES.filter((c) => c.id !== GOTY_ID).sort(() => Math.random() - 0.5).slice(0, 12);
   const now = Date.now();
   pool.forEach((c, i) => { results[c.id] = { winner: pickOne(c.nominees).id, at: now - (pool.length - i) * 240000 }; });
   return { config: { lockAt: now - 2 * 3600000, tiebreakAnswer: null }, players, ballots, secrets, results };
@@ -85,7 +85,8 @@ function demoStore({ memory } = {}) {
     previewNext() {
       const left = CATEGORIES.filter((c) => !state.results[c.id]);
       if (!left.length) return false;
-      const c = left.find((x) => x.points < 5) ? pickOne(left.filter((x) => x.points < 5)) : left[0];
+      const notGoty = left.filter((x) => x.id !== GOTY_ID);
+      const c = notGoty.length ? pickOne(notGoty) : left[0];
       state.results[c.id] = { winner: pickOne(c.nominees).id, at: Date.now() };
       if (left.length === 1) state.config.tiebreakAnswer = Math.floor(Math.random() * 4);
       save();
@@ -186,7 +187,7 @@ async function liveStore() {
   const normConfig = (snap) => {
     if (!snap.exists()) return { lockAt: DEFAULT_LOCK, tiebreakAnswer: null, exists: false };
     const c = snap.data();
-    return { lockAt: c.lockAt?.toMillis?.() ?? DEFAULT_LOCK, tiebreakAnswer: c.tiebreakAnswer ?? null, exists: true };
+    return { lockAt: c.lockAt?.toMillis?.() ?? DEFAULT_LOCK, tiebreakAnswer: c.tiebreakAnswer ?? null, points: c.points || null, exists: true };
   };
 
   const store = {

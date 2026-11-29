@@ -96,9 +96,9 @@ code { font-size: .9em; background: var(--surface-2); padding: 1px 5px; border-r
   font: 700 12px/1 var(--body); padding: 5px 9px; border-radius: 99px;
   background: var(--surface-2); color: var(--muted); border: 1px solid var(--line);
 }
-.pts[data-p="5"] { background: linear-gradient(180deg, var(--gold-2), var(--gold)); color: var(--gold-ink); border: 0; }
-.pts[data-p="3"] { color: var(--gold); border-color: #5c4a1c; }
-.pts[data-p="2"] { color: var(--violet); border-color: #3b3570; }
+.pts[data-t="0"] { background: linear-gradient(180deg, var(--gold-2), var(--gold)); color: var(--gold-ink); border: 0; }
+.pts[data-t="1"] { color: var(--gold); border-color: #5c4a1c; }
+.pts[data-t="2"] { color: var(--violet); border-color: #3b3570; }
 
 .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
 
@@ -204,6 +204,13 @@ code { font-size: .9em; background: var(--surface-2); padding: 1px 5px; border-r
 .anom .n { font-size: 11px; opacity: .7; font-weight: 700; }
 .tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 4px 0 4px; }
 .tools .input { flex: 1; min-width: 160px; padding: 9px 12px; }
+#ptsBox summary { display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none; }
+#ptsBox summary::-webkit-details-marker { display: none; }
+#ptsBox summary h3 { margin: 0; font-size: 17px; flex: 1; }
+#ptsBox[open] summary { margin-bottom: 4px; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 18px; }
+.prow { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.prow .input { width: 72px; flex: none; text-align: center; padding: 7px 8px; font-weight: 700; }
 table.players { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.players th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 table.players td { padding: 8px; border-bottom: 1px solid var(--line); }

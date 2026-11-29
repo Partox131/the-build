@@ -1,5 +1,5 @@
 import { getStore } from "./store.js";
-import { EVENT, CATEGORIES, CAT_BY_ID, MAX_POINTS } from "./data.js";
+import { EVENT, CATEGORIES, CAT_BY_ID, MAX_POINTS, GOTY_ID, applyPoints, ptsLabel } from "./data.js";
 import { $, esc, fmtLock, countdown, phase, demoBanner, tick } from "./common.js";
 import { standings, pickSplit } from "./scoring.js";
 
@@ -16,7 +16,7 @@ const nomOf = (catId, nomId) => CAT_BY_ID[catId]?.nominees.find((n) => n.id === 
 (async function boot() {
   store = await getStore();
   demoBanner(store);
-  store.watchConfig((c) => { config = c; render(); });
+  store.watchConfig((c) => { config = c; applyPoints(c.points); render(); });
   store.watchResults((r) => { results = r; render(); });
   store.watchPlayers((p) => { players = p; render(); });
   tick(() => {
@@ -100,7 +100,7 @@ function renderPreLock(ph) {
     <div class="card">
       <span class="eyebrow">Make your picks</span>
       <p style="font-size:clamp(15px,1.3vw,20px);word-break:break-all;margin:10px 0 0"><a href="${esc(url)}">${esc(url.replace(/^https?:\/\//, "").replace(/index\.html$/, ""))}</a></p>
-      <p class="note">${CATEGORIES.length} categories · up to ${MAX_POINTS} points · Game of the Year is worth 5.</p>
+      <p class="note">${CATEGORIES.length} categories · up to ${MAX_POINTS} points · Game of the Year is worth ${CAT_BY_ID[GOTY_ID].points}.</p>
     </div>` : `
     <div class="card countdown-big"><span class="eyebrow">Picks locked</span>
       <div class="t" style="font-size:clamp(24px,2.4vw,36px)">Revealing ballots…</div></div>`;
@@ -171,7 +171,7 @@ function renderSide(ph, rows, awardedCats) {
     const callers = (pickSplit(latest.c.id, ballots)[latest.r.winner] || []).map((id) => nameOf[id]).filter(Boolean);
     html += `
       <div class="card latest${isNew ? " pop" : ""}">
-        <span class="eyebrow">Just announced · ${latest.c.points} pt${latest.c.points > 1 ? "s" : ""}</span>
+        <span class="eyebrow">Just announced · ${ptsLabel(latest.c.points)}</span>
         <h2>${esc(latest.c.name)}</h2>
         <p class="win">${esc(n?.name || "?")}${n?.sub ? `<small>${esc(n.sub)}</small>` : ""}</p>
         <div class="callers">${callers.length
