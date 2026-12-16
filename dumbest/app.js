@@ -23,51 +23,55 @@ const initials = n => String(n||"?").trim().split(/\s+/).map(w=>w[0]).slice(0,2)
 const photo = name => (G.photos||{})[name];
 const av = (id,name) => photo(name) ? `<img class="av" src="${esc(photo(name))}" alt="">` : `<span class="av" style="background:${colorOf(id)}">${esc(initials(name))}</span>`;
 const fmt = n => Math.round(n).toLocaleString("en-US");
-const money = n => "$" + Number(n).toFixed(2);
+const money = (n, cur) => (cur === "CAD" ? "CA$" : cur === "USD" ? "US$" : "$") + Number(n).toFixed(2);
 
 
-/* ---------- Music: Jingle Bells (public domain), synthesized ---------- */
+/* ---------- Music: original upbeat game-show loop, synthesized live ---------- */
 const Music = (() => {
-  let ctx, master, timer, on = false, t0 = 0, idx = 0, nextT = 0;
-  const N = {C4:261.63,D4:293.66,E4:329.63,F4:349.23,G4:392,A4:440,B4:493.88,C5:523.25,G3:196,C3:130.81,F3:174.61,D3:146.83};
-  const A = [["E4",1],["E4",1],["E4",2],["E4",1],["E4",1],["E4",2],["E4",1],["G4",1],["C4",1.5],["D4",.5],["E4",4],
-             ["F4",1],["F4",1],["F4",1.5],["F4",.5],["F4",1],["E4",1],["E4",1],["E4",.5],["E4",.5]];
-  const mel = [...A,["E4",1],["D4",1],["D4",1],["E4",1],["D4",2],["G4",2], ...A,["G4",1],["G4",1],["F4",1],["D4",1],["C4",4]];
-  const bass = ["C3","C3","C3","C3","F3","C3","D3","G3","C3","C3","C3","C3","F3","C3","G3","C3"];
-  const beat = 60/150;
-  const total = mel.reduce((a,n)=>a+n[1],0);
-  function tone(f, t, d, type, g){
+  let ctx, master, timer, on = false, step = 0, nextT = 0;
+  const BPM = 132, SIX = 60/BPM/4;           // one 16th note
+  const f = m => 440 * Math.pow(2, (m-69)/12);
+  // 8 bars, chord roots (MIDI) and chord tones
+  const CH = [[48,[60,64,67]],[45,[57,60,64]],[41,[57,60,65]],[43,[59,62,67]],
+              [48,[60,64,67]],[45,[57,60,64]],[41,[57,60,65]],[43,[59,62,65,67]]];
+  // lead: 16 steps per bar, null = rest
+  const L = [
+    [72,null,76,null,79,null,76,null,84,null,null,79,null,76,null,null],
+    [76,null,72,null,69,null,72,null,76,null,null,72,null,69,null,null],
+    [77,null,null,77,null,76,null,77,81,null,null,77,null,72,null,null],
+    [79,null,79,null,81,null,79,null,77,null,76,null,74,null,71,null],
+    [72,null,76,null,79,null,76,null,84,null,null,86,null,84,null,null],
+    [81,null,79,null,76,null,79,null,81,null,null,84,null,81,null,null],
+    [77,null,81,null,84,null,81,null,89,null,null,84,null,81,null,null],
+    [86,null,84,null,83,null,79,null,83,null,86,null,91,null,null,null]];
+  function osc(type, fr, t, d, g, cut){
     const o = ctx.createOscillator(), v = ctx.createGain();
-    o.type = type; o.frequency.value = f;
-    v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g, t+0.01); v.gain.exponentialRampToValueAtTime(0.0008, t+d);
-    o.connect(v); v.connect(master); o.start(t); o.stop(t+d+0.05);
+    o.type = type; o.frequency.setValueAtTime(fr, t);
+    let node = o;
+    if (cut){ const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.setValueAtTime(cut, t); lp.frequency.exponentialRampToValueAtTime(cut/4, t+d); o.connect(lp); node = lp; }
+    v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(g, t+0.008); v.gain.exponentialRampToValueAtTime(0.0001, t+d);
+    node.connect(v); v.connect(master); o.start(t); o.stop(t+d+0.05);
   }
-  function jingle(t){
-    const len = 0.08, b = ctx.createBuffer(1, ctx.sampleRate*len, ctx.sampleRate), d = b.getChannelData(0);
-    for (let i=0;i<d.length;i++) d[i] = (Math.random()*2-1) * Math.pow(1-i/d.length, 3);
-    const s = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), v = ctx.createGain();
-    hp.type = "highpass"; hp.frequency.value = 6000; v.gain.value = 0.09;
-    s.buffer = b; s.connect(hp); hp.connect(v); v.connect(master); s.start(t);
+  let noiseBuf;
+  function noise(t, d, g, hp){
+    if (!noiseBuf){ noiseBuf = ctx.createBuffer(1, ctx.sampleRate*0.5, ctx.sampleRate); const x = noiseBuf.getChannelData(0); for (let i=0;i<x.length;i++) x[i] = Math.random()*2-1; }
+    const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), v = ctx.createGain();
+    s.buffer = noiseBuf; fl.type = "highpass"; fl.frequency.value = hp;
+    v.gain.setValueAtTime(g, t); v.gain.exponentialRampToValueAtTime(0.0001, t+d);
+    s.connect(fl); fl.connect(v); v.connect(master); s.start(t); s.stop(t+d+0.02);
   }
-  let loopStart = 0;
-  function schedule(){
-    while (nextT < ctx.currentTime + 0.6){
-      const [n, d] = mel[idx];
-      tone(N[n]*2, nextT, Math.min(1.2, d*beat*1.4), "sine", 0.16);
-      tone(N[n]*4, nextT, 0.35, "sine", 0.03);
-      tone(N[n], nextT, d*beat*0.9, "triangle", 0.06);
-      nextT += d*beat; idx++;
-      if (idx >= mel.length){ idx = 0; loopStart = nextT + 2*beat; nextT = loopStart; }
-    }
-    const pos = ctx.currentTime;
-    if (!schedule.bt || schedule.bt < pos) schedule.bt = pos;
-    while (schedule.bt < pos + 0.6){
-      const k = Math.round((schedule.bt - loopStart)/beat);
-      jingle(schedule.bt); jingle(schedule.bt + beat/2);
-      if (k % 2 === 0) tone(N[bass[((k/2|0)%bass.length+bass.length)%bass.length]], schedule.bt, beat*1.6, "triangle", 0.09);
-      schedule.bt += beat;
-    }
+  function kick(t){ const o = ctx.createOscillator(), v = ctx.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t+0.12); v.gain.setValueAtTime(0.55, t); v.gain.exponentialRampToValueAtTime(0.0001, t+0.22); o.connect(v); v.connect(master); o.start(t); o.stop(t+0.25); }
+  function play(i, t){
+    const bar = (i >> 4) % 8, st = i % 16, [root, tones] = CH[bar];
+    if (st % 4 === 0) kick(t);
+    if (st === 4 || st === 12) { noise(t, 0.16, 0.22, 1500); osc("triangle", 190, t, 0.08, 0.12); }
+    if (st % 2 === 0) noise(t, 0.04, 0.07, 8000); else noise(t, 0.025, 0.035, 9000);
+    if (st % 2 === 0) osc("sawtooth", f(root - (st % 4 === 2 ? -12 : 0)), t, SIX*1.8, 0.10, 900);   // pumping octave bass
+    if (st === 2 || st === 6 || st === 10 || st === 14) tones.forEach(m => osc("sawtooth", f(m), t, SIX*1.3, 0.035, 2600)); // brass stabs
+    const n = L[bar][st]; if (n) { osc("square", f(n), t, SIX*2.2, 0.045, 4000); osc("sine", f(n+12), t, SIX*1.5, 0.02); }
+    if (bar === 7 && st >= 12) osc("sawtooth", f(tones[st-12] || 72) , t, SIX, 0.03, 3000);
   }
+  function schedule(){ while (nextT < ctx.currentTime + 0.25){ play(step, nextT); nextT += SIX; step++; } }
   return {
     get on(){ return on; },
     want(){ return LS.get("dq-music") !== false; },
@@ -75,10 +79,12 @@ const Music = (() => {
       try {
         ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
         ctx.resume();
-        master = master || (() => { const g = ctx.createGain(); g.gain.value = 0.5; g.connect(ctx.destination); return g; })();
-        if (on) return; on = true; LS.set("dq-music", true);
-        idx = 0; nextT = loopStart = ctx.currentTime + 0.1; schedule.bt = nextT;
-        timer = setInterval(schedule, 150);
+        if (on) return;
+        master = ctx.createGain(); master.gain.value = 0.45;
+        const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
+        on = true; LS.set("dq-music", true);
+        step = 0; nextT = ctx.currentTime + 0.1;
+        timer = setInterval(schedule, 60);
       } catch(e){ on = false; }
     },
     stop(){ on = false; clearInterval(timer); LS.set("dq-music", false); if (master){ master.disconnect(); master = null; } },
@@ -122,7 +128,7 @@ function makeOptions(){
   const opts = {};
   G.rounds.forEach((r, ri) => {
     if (r.type !== "whoasked") return;
-    const pool = [...new Set([...(G.people||[]), ...r.items.map(i=>i.asker)])];
+    const pool = [...new Set([...(G.decoys||G.people||[]), ...r.items.map(i=>i.asker)])];
     r.items.forEach((it, ii) => {
       const others = shuffle(pool.filter(p => p !== it.asker)).slice(0, 3);
       opts[ri+":"+ii] = shuffle([it.asker, ...others]);
@@ -213,13 +219,13 @@ function host(){
       const right = ids.filter(id => A[id].v === correct).sort((a,b) => A[a].ts - A[b].ts);
       right.forEach((id, i) => d[id] = Math.max(500, 1000 - 50*i));
       res.correct = correct; res.counts = opts.map((_, i) => ids.filter(id => A[id].v === i).length); res.fastest = right[0];
-    } else if (r.type === "majority" || r.type === "wyr"){
+    } else if (r.type === "majority" || r.type === "wyr" || r.type === "crown"){
       const counts = it.options.map((_, i) => ids.filter(id => A[id].v === i).length);
       const mx = Math.max(...counts), mn = Math.min(...counts.filter(c=>c>0));
       res.counts = counts;
-      if (r.type === "majority"){
+      if (r.type === "majority" || r.type === "crown"){
         res.win = counts.map(c => c === mx && c > 0);
-        ids.forEach(id => d[id] = res.win[A[id].v] ? 500 : 0);
+        ids.forEach(id => d[id] = res.win[A[id].v] ? (r.type === "crown" ? 1000 : 500) : 0);
       } else {
         const tie = counts.every(c => c === counts[0]);
         res.win = counts.map(c => !tie && c === mn);
@@ -285,6 +291,7 @@ function host(){
       const r = G.rounds[s.ri], it = r.items[s.ii], k = keyOf(s);
       o.item = { q: it.q, n: s.ii+1, of: r.items.length };
       if (r.type === "whoasked") o.item.options = S.opts[k];
+      if (it.cur) o.item.cur = it.cur;
       else if (it.options) o.item.options = it.options;
       if (["ask","submit","vote","wager"].includes(s.t)) o.done = Object.keys(curAns());
       if (s.t === "vote") o.entries = (S.entries[k]||[]).map(e => e.text);
@@ -348,7 +355,7 @@ function host(){
     if (s.t === "lobby"){
       main = `<div class="lobby"><div style="display:grid;gap:20px">
         <span class="tag">${esc(G.team)} · last call of the year</span>
-        <h2>The Dumbest Question of All Time</h2>
+        <h2>Welcome to the Dumbest Question of All Time!</h2>
         <p class="blurb">Scan the code with your phone, tap your photo, and wait for the first round. ${G.rounds.length} rounds. One champion.</p>
         <div class="progress">${np} player${np===1?"":"s"} in</div>${chipsFor()}</div>
         <div class="qrbox"><div class="qr" style="width:min(100%,380px)">${qrSvg(url)}</div><div class="url">${esc(url.replace(/^https?:\/\//,""))}</div></div></div>`;
@@ -358,10 +365,10 @@ function host(){
       next = r.type === "bet" ? "Open wagers" : "First question";
     } else if (s.t === "ask"){
       const opts = r.type === "whoasked" ? S.opts[k] : it.options;
-      main = `${head}<h2 class="question" ${it.q.length > 90 ? 'style="font-size:clamp(28px,3.6vw,54px)"' : ""}>${esc(it.q)}</h2>`;
-      if (r.type === "price") main += `<p class="blurb">Guess the price on your phone.</p>`;
+      main = `${head}<h2 class="question" ${it.q.length > 90 || r.type === "crown" ? 'style="font-size:clamp(28px,3.6vw,54px)"' : ""}>${esc(it.q)}</h2>`;
+      if (r.type === "price") main += `<p class="blurb">Guess the price on your phone, in ${it.cur === "CAD" ? "Canadian" : "US"} dollars.</p>`;
       else if (r.type === "slider") main += `<div class="scale"><span>0 · Hard disagree</span><span>100 · Fully agree</span></div>`;
-      else if (opts) main += `<div class="opts">${opts.map(o => `<div class="opt">${photo(o) ? `<img src="${esc(photo(o))}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:12px;border:3px solid #111">` : ""}${esc(o)}</div>`).join("")}</div>`;
+      else if (opts) main += `<div class="opts" ${r.type === "crown" ? 'style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"' : ""}>${opts.map(o => `<div class="opt" ${r.type === "crown" ? 'style="font-size:19px;font-weight:600"' : ""}>${photo(o) ? `<img src="${esc(photo(o))}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:12px;border:3px solid #111">` : ""}${esc(o)}</div>`).join("")}</div>`;
       main += `<div class="progress">${done.length} of ${np} answered</div>${chipsFor(done)}`;
       next = "Reveal";
     } else if (s.t === "submit"){
@@ -381,13 +388,18 @@ function host(){
         main += `<div class="crown" style="display:flex;gap:24px;align-items:center;justify-content:center;flex-wrap:wrap">${photo(it.asker) ? `<img src="${esc(photo(it.asker))}" alt="" style="width:130px;height:130px;border-radius:50%;object-fit:cover;border:5px solid #111">` : ""}<span>Asked by <span style="color:var(--r)">${esc(it.asker)}</span></span></div>`;
         main += bars(S.opts[k], R.counts||[], (S.opts[k]||[]).map((_,i)=>i===R.correct));
         if (R.fastest) main += `<p class="blurb">Fastest correct: ${esc(nameOf(R.fastest))}</p>`;
+      } else if (r.type === "crown"){
+        const wi = (R.win||[]).map((w,i)=>w?i:-1).filter(i=>i>=0);
+        main = `<div class="crown">The Dumbest Question of 2026</div>` + wi.map(i => `<div class="crown" style="display:flex;gap:24px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:clamp(20px,2.2vw,32px)">${photo(it.askers[i]) ? `<img src="${esc(photo(it.askers[i]))}" alt="" style="width:120px;height:120px;border-radius:50%;object-fit:cover;border:5px solid #111">` : ""}<span style="max-width:30ch;text-align:left">“${esc(it.options[i])}”<br><span style="color:var(--y)">${esc(it.askers[i])}</span></span></div>`).join("");
+        main += bars(it.askers, R.counts||[], R.win);
+        main += `<p class="blurb">Everyone who voted with the team earns double: 1,000 points.</p>`;
       } else if (r.type === "majority" || r.type === "wyr"){
         main += bars(it.options, R.counts||[], R.win);
         main += `<p class="blurb">${r.type === "majority" ? "The crowd has spoken. Matching the top answer earns 500." : (R.win||[]).some(Boolean) ? "Everyone gets 200. The brave minority gets 500." : "Dead even. Everyone gets 200."}</p>`;
       } else if (r.type === "price"){
-        main += `<div class="crown">Actual price: <span style="color:var(--r)">${money(it.answer)}</span></div>${it.note ? `<p class="blurb" style="margin:0 auto;text-align:center">${esc(it.note)}</p>` : ""}`;
-        main += `<div class="board">${(R.list||[]).map((x,i) => `<div class="brow ${i===0?"top":""}"><span>#${i+1}</span><span>${esc(nameOf(x.id))}</span><span class="dl">+${fmt(D[x.id]||0)}</span><span class="pts">${money(x.g)}</span></div>`).join("")}</div>`;
-        if (R.wild && (R.list||[]).length > 2) main += `<p class="blurb">Wildest guess award: ${esc(nameOf(R.wild))} with ${money((S.ans["ask:"+k][R.wild]||{}).v)}</p>`;
+        main += `<div class="crown">Actual price: <span style="color:var(--y)">${money(it.answer, it.cur)}</span></div>${it.note ? `<p class="blurb" style="margin:0 auto;text-align:center">${esc(it.note)}</p>` : ""}`;
+        main += `<div class="board">${(R.list||[]).map((x,i) => `<div class="brow ${i===0?"top":""}"><span>#${i+1}</span><span>${esc(nameOf(x.id))}</span><span class="dl">+${fmt(D[x.id]||0)}</span><span class="pts">${money(x.g, it.cur)}</span></div>`).join("")}</div>`;
+        if (R.wild && (R.list||[]).length > 2) main += `<p class="blurb">Wildest guess award: ${esc(nameOf(R.wild))} with ${money((S.ans["ask:"+k][R.wild]||{}).v, it.cur)}</p>`;
       } else if (r.type === "slider"){
         main += `<div class="scale"><span>0 · Hard disagree</span><span>Team average: ${R.avg}</span><span>100 · Agree</span></div><div class="track"><div class="avg" style="left:${R.avg}%"></div>${(R.vals||[]).map(x => `<span class="pin" style="left:${x.v}%" title="${esc(nameOf(x.id))}">${av(x.id,nameOf(x.id))}</span>`).join("")}</div>`;
         main += boardHtml(5, D);
@@ -408,7 +420,7 @@ function host(){
     } else if (s.t === "podium"){
       const sc = score(S.step+1), ids = Object.keys(S.players).sort((a,b) => (sc[b]||0)-(sc[a]||0));
       const p = i => ids[i] ? `${photo(nameOf(ids[i])) ? `<img src="${esc(photo(nameOf(ids[i])))}" alt="">` : ""}<span class="big">#${i+1}</span>${esc(nameOf(ids[i]))}<br>${fmt(sc[ids[i]]||0)}` : "";
-      main = `<div class="crown" style="font-family:Anton,sans-serif">Champion of Dumb 2026</div><div class="pod"><div class="p2">${p(1)}</div><div class="p1">${p(0)}</div><div class="p3">${p(2)}</div></div>${boardHtml(16)}`;
+      main = `<div class="crown" style="font-family:Anton,sans-serif">Champion of Dumb Questions 2026</div><div class="pod"><div class="p2">${p(1)}</div><div class="p1">${p(0)}</div><div class="p3">${p(2)}</div></div>${boardHtml(16)}`;
       next = "";
     }
 
@@ -529,7 +541,7 @@ function player(room){
         const E = st.entries || [];
         b = head + `<div class="q">Vote for the best one</div><div class="pbtns">${E.map((e, i) => e === me.last ? "" : `<button data-v="${i}">${esc(e)}</button>`).join("")}</div>`;
       } else if (R.type === "price"){
-        b = head + `<div class="q">${esc(I.q)}</div><input id="pr" type="number" inputmode="decimal" step="0.01" min="0" placeholder="$ your guess" value="${esc(draft.pr||"")}"><button class="pri" id="go">Lock my guess</button>`;
+        b = head + `<div class="q">${esc(I.q)}</div><input id="pr" type="number" inputmode="decimal" step="0.01" min="0" placeholder="${I.cur === "CAD" ? "CA$" : "US$"} your guess" value="${esc(draft.pr||"")}"><button class="pri" id="go">Lock my guess</button>`;
       } else if (R.type === "slider"){
         const v = draft.sl ?? 50;
         b = head + `<div class="q">${esc(I.q)}</div><div class="sval" id="sv">${v}</div><input type="range" id="rg" min="0" max="100" value="${v}"><div class="scale"><span>Hard disagree</span><span>Fully agree</span></div><button class="pri" id="go">Lock it in</button>`;

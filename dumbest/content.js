@@ -6,9 +6,11 @@ window.GAME = {
   title: "The Dumbest Question of All Time",
   team: "Performance Solution",
 
-  // Extra names used as decoy answers in "Who Asked It?".
-  // Every asker below is also added automatically.
+  // Everyone on the team: shown on the join screen so players tap their own photo.
   people: ["Alina", "Alyse", "Amir", "Brad", "Brianna", "Jenee", "Jon", "Jonathan", "Joseph", "Kelsey", "Madeline", "Mia", "Terry", "Veronica", "Yasmine"],
+
+  // Names used as wrong answers in "Who Asked It?" (people who have hosted).
+  decoys: ["Alina", "Alyse", "Amir", "Brianna", "Jenee", "Jon", "Jonathan", "Joseph", "Madeline", "Mia", "Terry", "Yasmine"],
 
   // Profile photos shown on Who Asked It? answers
   photos: {"Alina": "photos/alina.jpg", "Alyse": "photos/alyse.jpg", "Amir": "photos/amir.jpg", "Brad": "photos/brad.jpg", "Brianna": "photos/brianna.jpg", "Jenee": "photos/jenee.jpg", "Jon": "photos/jon.jpg", "Jonathan": "photos/jonathan.jpg", "Joseph": "photos/joseph.jpg", "Kelsey": "photos/kelsey.jpg", "Madeline": "photos/madeline.jpg", "Mia": "photos/mia.jpg", "Terry": "photos/terry.jpg", "Veronica": "photos/veronica.jpg", "Yasmine": "photos/yasmine.jpg"},
@@ -57,10 +59,10 @@ window.GAME = {
     {
       type: "price",
       title: "The Price Is Wrong",
-      blurb: "Guess the price in US dollars. Closest guesses win big.",
+      blurb: "Guess the price. Watch the currency: the first one is in US dollars, the second in Canadian dollars. Closest guesses win big.",
       items: [
-        { q: "A Costco hot dog and soda combo", answer: 1.50, note: "Unchanged since 1985." },
-        { q: "A Costco rotisserie chicken", answer: 4.99, note: "Costco keeps it at $4.99 on purpose." }
+        { q: "A Costco hot dog and soda combo (US dollars)", answer: 1.50, cur: "USD", note: "Unchanged since 1985." },
+        { q: "A McDonald’s Junior Chicken (Canadian dollars)", answer: 3.19, cur: "CAD", note: "Prices vary by store. Most Ontario counters charge about CA$2.89 to $3.49." }
       ]
     },
     {
@@ -78,16 +80,23 @@ window.GAME = {
       title: "Bet It All",
       blurb: "Wager some or all of your points before you see the question. Right doubles down, wrong loses it.",
       items: [
-        { q: "In what year did Amazon open for business as an online bookstore?", options: ["1991", "1995", "1999", "2002"], answer: 1 }
+        { q: "When was P+ Priority Product released?", options: ["15th of August", "25th of August", "15th of September", "25th of September"], answer: 2 }
       ]
     },
     {
-      type: "finale",
-      title: "The Dumbest Question of 2027",
-      blurb: "Grand finale. Write the dumb question you want asked next year. Votes are worth double.",
+      type: "crown",
+      title: "The Dumbest Question of 2026",
+      blurb: "The grand finale. Together we crown this year's dumbest question. Vote with the team and earn double points.",
       items: [
-        { q: "Write the Dumbest Question of 2027." }
+        { q: "Which one is the Dumbest Question of 2026?" }   // options filled in below from Who Asked It?
       ]
     }
   ]
 };
+
+// The finale's choices are this year's questions from Who Asked It?
+(() => {
+  const GAME = window.GAME;
+  const wa = GAME.rounds.find(r => r.type === "whoasked"), cr = GAME.rounds.find(r => r.type === "crown");
+  if (wa && cr) { cr.items[0].options = wa.items.map(i => i.q); cr.items[0].askers = wa.items.map(i => i.asker); }
+})();
