@@ -133,3 +133,6 @@ img.av{object-fit:cover;border:2px solid var(--k);background:#fff}
 .pod .p1 img{width:130px;height:130px}
 .musicbtn.on{background:var(--y)}
 @media(prefers-reduced-motion:reduce){.snow,.lights{animation:none}}
+
+.vol{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px}
+.vol input{width:130px;height:12px;padding:0}

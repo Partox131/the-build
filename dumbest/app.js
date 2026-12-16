@@ -80,7 +80,7 @@ const Music = (() => {
         ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
         ctx.resume();
         if (on) return;
-        master = ctx.createGain(); master.gain.value = 0.45;
+        master = ctx.createGain(); master.gain.value = 0.6 * this.vol;
         const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
         on = true; LS.set("dq-music", true);
         step = 0; nextT = ctx.currentTime + 0.1;
@@ -88,7 +88,9 @@ const Music = (() => {
       } catch(e){ on = false; }
     },
     stop(){ on = false; clearInterval(timer); LS.set("dq-music", false); if (master){ master.disconnect(); master = null; } },
-    toggle(){ on ? this.stop() : this.start(); }
+    toggle(){ on ? this.stop() : this.start(); },
+    get vol(){ const v = LS.get("dq-vol"); return typeof v === "number" ? v : 0.35; },
+    setVol(v){ LS.set("dq-vol", v); if (master) master.gain.setTargetAtTime(0.6 * v, ctx.currentTime, 0.05); }
   };
 })();
 
@@ -342,7 +344,9 @@ function host(){
     return `<div class="board">${rows.map((id, i) => `<div class="brow ${i===0?"top":""}"><span>#${i+1}</span><span style="display:flex;gap:10px;align-items:center">${av(id,nameOf(id))}${esc(nameOf(id))}</span><span class="dl">${gain && gain[id] ? (gain[id] > 0 ? "+" : "") + fmt(gain[id]) : ""}</span><span class="pts">${fmt(sc[id]||0)}</span></div>`).join("")}</div>`;
   }
 
+  let pendingRender = false;
   function render(){
+    if (document.activeElement && document.activeElement.id === "vol") { pendingRender = true; return; }
     const s = cur(), np = Object.keys(S.players).length;
     const url = joinUrl();
     let main = "", next = "Next";
@@ -429,7 +433,7 @@ function host(){
       <div><div class="hbar"><h1>${esc(G.title)}</h1><span>Room</span><span class="code">${esc(S.room)}</span><span>${np} playing</span><span>${connected ? "● live" : "○ connecting"}</span></div>
       <div class="lights"></div></div>
       <div class="hmain">${connected || s.t !== "lobby" ? "" : `<p class="err">Can't reach the game server yet. If this lasts, try another server below.</p>`}${main}</div>
-      <div class="hfoot"><button id="back">Back</button><button id="menu">Host menu</button><button id="mus" class="musicbtn ${Music.on ? "on" : ""}">${Music.on ? "Music on" : "Music off"}</button><span class="sp"></span><span class="muted">Step ${S.step+1} of ${steps.length} · arrow keys work too</span>${next ? `<button class="pri" id="next">${esc(next)} ▸</button>` : ""}</div>
+      <div class="hfoot"><button id="back">Back</button><button id="menu">Host menu</button><button id="mus" class="musicbtn ${Music.on ? "on" : ""}">${Music.on ? "Music on" : "Music off"}</button><label class="vol" title="Music volume">Volume <input type="range" id="vol" min="0" max="100" value="${Math.round(Music.vol*100)}" aria-label="Music volume"></label><span class="sp"></span><span class="muted">Step ${S.step+1} of ${steps.length} · arrow keys work too</span>${next ? `<button class="pri" id="next">${esc(next)} ▸</button>` : ""}</div>
     </div>${mini}
     <dialog id="dlg" style="border:3px solid #111;border-radius:16px;padding:20px;max-width:440px"><h3 style="font-size:28px;margin-bottom:10px">Host menu</h3>
       <div style="display:grid;gap:10px">
@@ -439,7 +443,8 @@ function host(){
       <button id="reset" class="pri">Start a brand new game</button>
       <button id="close">Close</button></div><p id="mmsg" class="muted"></p></dialog>`;
     const on = (id, fn) => { const e = document.getElementById(id); if (e) e.onclick = fn; };
-    on("next", () => { if (S.step === 0 && Music.want()) Music.start(); go(1); }); on("mus", () => { Music.toggle(); render(); }); on("back", () => go(-1));
+    on("next", () => { if (S.step === 0 && Music.want()) Music.start(); go(1); }); on("mus", () => { Music.toggle(); render(); });
+    const vol = document.getElementById("vol"); if (vol){ vol.oninput = () => Music.setVol(vol.value/100); vol.onchange = () => { if (pendingRender){ pendingRender = false; setTimeout(render, 50); } }; } on("back", () => go(-1));
     const dlg = document.getElementById("dlg");
     on("menu", () => dlg.showModal()); on("close", () => dlg.close());
     on("copy", async () => { try { await navigator.clipboard.writeText(url); document.getElementById("mmsg").textContent = "Copied."; } catch(e){ document.getElementById("mmsg").textContent = url; } });
@@ -457,6 +462,7 @@ function host(){
   }
   document.addEventListener("keydown", e => {
     if (document.querySelector("dialog[open]")) return;
+    if (e.target && e.target.tagName === "INPUT") return;
     if (e.key === "ArrowRight" || e.key === "PageDown") go(1);
     if (e.key === "ArrowLeft" || e.key === "PageUp") go(-1);
   });
