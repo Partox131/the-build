@@ -291,10 +291,10 @@ function host(){
     }
     if (s.ii !== undefined){
       const r = G.rounds[s.ri], it = r.items[s.ii], k = keyOf(s);
-      o.item = { q: it.q, n: s.ii+1, of: r.items.length };
+      o.item = { q: s.t === "wager" ? "" : it.q, n: s.ii+1, of: r.items.length };
       if (r.type === "whoasked") o.item.options = S.opts[k];
       if (it.cur) o.item.cur = it.cur;
-      else if (it.options) o.item.options = it.options;
+      else if (it.options && s.t !== "wager") o.item.options = it.options;
       if (["ask","submit","vote","wager"].includes(s.t)) o.done = Object.keys(curAns());
       if (s.t === "vote") o.entries = (S.entries[k]||[]).map(e => e.text);
       if (s.t === "reveal"){
@@ -538,7 +538,7 @@ function player(room){
     else if (t === "intro") b = `<span class="tag">Round ${R.n} of ${R.of}</span><h2>${esc(R.title)}</h2><p class="q" style="font-weight:600">${esc(R.blurb)}</p>`;
     else if (t === "ask" || t === "submit" || t === "vote" || t === "wager"){
       const head = `<span class="tag">${esc(R.title)}${I.of > 1 ? ` · ${I.n}/${I.of}` : ""}</span>`;
-      if (locked) b = head + `<div class="q">${esc(I.q)}</div>` + waitBox(lockMsg, "Waiting for everyone else.");
+      if (locked) b = head + (t === "wager" ? `<div class="q">Bet locked. The question appears when everyone has bet.</div>` : `<div class="q">${esc(I.q)}</div>`) + waitBox(lockMsg, "Waiting for everyone else.");
       else if (t === "wager"){
         const max = (st.max||{})[me.pid] || 300, v = draft.w ?? Math.round(max/2);
         b = head + `<div class="q">How much do you bet?</div><div class="sval" id="sv">${fmt(v)}</div><input type="range" id="rg" min="0" max="${max}" step="10" value="${v}"><div class="scale"><span>0</span><span>${fmt(max)} (all in)</span></div><button class="pri" id="go">Lock my bet</button>`;
