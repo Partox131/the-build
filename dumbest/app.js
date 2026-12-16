@@ -476,6 +476,7 @@ function host(){
 function player(room){
   const bi = +(qs.get("b")||0);
   const me = LS.get("dq-me-"+room) || { pid: rid(12), name: "" };
+  let lastHtml = "";
   let st = null, client, connected = false, pending = null, draft = {}, lastStep = -1, sentAt = 0;
   const save = () => LS.set("dq-me-"+room, me);
   const send = a => { if (client && connected) client.publish(`${NS}/${room}/a`, JSON.stringify({...a, pid: me.pid}), {qos:1}); sentAt = Date.now(); };
@@ -513,7 +514,7 @@ function player(room){
       if (document.activeElement && document.activeElement.id === "nm") return;
       const taken = st ? st.players.filter(p => p[0] !== me.pid).map(p => p[1]) : [];
       const ppl = (G.people||[]);
-      $app.innerHTML = shell(`<span class="tag">${esc(G.team)}</span><h2>Dumbest Question of 2026</h2>
+      lastHtml = ""; $app.innerHTML = shell(`<span class="tag">${esc(G.team)}</span><h2>Dumbest Question of 2026</h2>
         ${ppl.length ? `<p class="q">Tap yourself to join</p><div class="who">${ppl.map(n => `<button data-n="${esc(n)}" class="${taken.includes(n) ? "taken" : ""}">${photo(n) ? `<img src="${esc(photo(n))}" alt="">` : av(n,n)}${esc(n)}</button>`).join("")}</div><p>Not in the list? Type your name.</p>` : `<p>Type the name your team knows you by.</p>`}
         <form id="jf" style="display:grid;gap:12px"><input id="nm" maxlength="24" autocomplete="nickname" placeholder="Your name" required><button class="pri" type="submit">Join the game</button></form>`);
       const doJoin = n => { n = String(n||"").trim(); if (!n) return; me.name = n; save(); send({type:"join", name:n}); render(true); };
@@ -522,8 +523,8 @@ function player(room){
       if (!ppl.length) document.getElementById("nm").focus();
       return;
     }
-    if (!st){ $app.innerHTML = shell(waitBox("Connecting…", "Hang tight. If this takes long, check you scanned the latest code.")); return; }
-    if (!mine()){ $app.innerHTML = shell(waitBox("Joining…", "Saying hi to the host.")); return; }
+    if (!st){ lastHtml = ""; $app.innerHTML = shell(waitBox("Connecting…", "Hang tight. If this takes long, check you scanned the latest code.")); return; }
+    if (!mine()){ lastHtml = ""; $app.innerHTML = shell(waitBox("Joining…", "Saying hi to the host.")); return; }
     // keep focused inputs intact on non-step updates
     if (!full){
       const a = document.activeElement;
@@ -561,7 +562,10 @@ function player(room){
       const ps = st.players.slice().sort((a,b) => b[2]-a[2]), rank = ps.findIndex(p => p[0] === me.pid) + 1;
       b = waitBox(`#${rank} of ${ps.length}`, t === "podium" ? "Final standings. Thanks for playing the dumbest game of the year." : `You have ${fmt(mine()[2])} points.`);
     }
-    $app.innerHTML = shell(b);
+    const html = shell(b);
+    if (html === lastHtml) return;
+    lastHtml = html;
+    $app.innerHTML = html;
     document.querySelectorAll("[data-v]").forEach(x => x.onclick = () => answer(+x.dataset.v));
     const rg = document.getElementById("rg"), sv = document.getElementById("sv");
     if (rg) rg.oninput = () => { sv.textContent = t === "wager" ? fmt(rg.value) : rg.value; if (t === "wager") draft.w = +rg.value; else draft.sl = +rg.value; };
