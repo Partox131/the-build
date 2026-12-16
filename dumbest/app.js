@@ -355,7 +355,7 @@ function host(){
     if (s.t === "lobby"){
       main = `<div class="lobby"><div style="display:grid;gap:20px">
         <span class="tag">${esc(G.team)} · last call of the year</span>
-        <h2>Welcome to the Dumbest Question of All Time!</h2>
+        <h2>Welcome to the Dumbest Question of 2026!</h2>
         <p class="blurb">Scan the code with your phone, tap your photo, and wait for the first round. ${G.rounds.length} rounds. One champion.</p>
         <div class="progress">${np} player${np===1?"":"s"} in</div>${chipsFor()}</div>
         <div class="qrbox"><div class="qr" style="width:min(100%,380px)">${qrSvg(url)}</div><div class="url">${esc(url.replace(/^https?:\/\//,""))}</div></div></div>`;
@@ -409,7 +409,7 @@ function host(){
         main += `<div class="chips">${ids.map(id => `<span class="chip ${D[id]>0?"on":""}">${av(id,nameOf(id))}${esc(nameOf(id))} ${D[id]>0?"+":""}${fmt(D[id])}</span>`).join("")}</div>`;
       } else {
         main += `<div class="entries">${(R.items||[]).map(x => `<div class="entry ${x.win?"win":""}">${esc(x.text)}<b>${esc(nameOf(x.pid))} · ${x.votes} vote${x.votes===1?"":"s"}</b></div>`).join("")}</div>`;
-        if (r.type === "finale"){ const w = (R.items||[]).find(x => x.win); if (w) main = `<div class="crown">Dumbest Question of 2027</div>` + main; }
+        if (r.type === "finale"){ const w = (R.items||[]).find(x => x.win); if (w) main = `<div class="crown">The Dumbest Question of 2026</div>` + main; }
       }
       next = "Next";
     } else if (s.t === "board"){
@@ -507,7 +507,7 @@ function player(room){
       if (document.activeElement && document.activeElement.id === "nm") return;
       const taken = st ? st.players.filter(p => p[0] !== me.pid).map(p => p[1]) : [];
       const ppl = (G.people||[]);
-      $app.innerHTML = shell(`<span class="tag">${esc(G.team)}</span><h2>The Dumbest Question of All Time</h2>
+      $app.innerHTML = shell(`<span class="tag">${esc(G.team)}</span><h2>Dumbest Question of 2026</h2>
         ${ppl.length ? `<p class="q">Tap yourself to join</p><div class="who">${ppl.map(n => `<button data-n="${esc(n)}" class="${taken.includes(n) ? "taken" : ""}">${photo(n) ? `<img src="${esc(photo(n))}" alt="">` : av(n,n)}${esc(n)}</button>`).join("")}</div><p>Not in the list? Type your name.</p>` : `<p>Type the name your team knows you by.</p>`}
         <form id="jf" style="display:grid;gap:12px"><input id="nm" maxlength="24" autocomplete="nickname" placeholder="Your name" required><button class="pri" type="submit">Join the game</button></form>`);
       const doJoin = n => { n = String(n||"").trim(); if (!n) return; me.name = n; save(); send({type:"join", name:n}); render(true); };

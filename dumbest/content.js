@@ -3,7 +3,7 @@
 //  Round order here is the order they are played.
 // ============================================================
 window.GAME = {
-  title: "The Dumbest Question of All Time",
+  title: "Dumbest Question of 2026",
   team: "Performance Solution",
 
   // Everyone on the team: shown on the join screen so players tap their own photo.
@@ -84,19 +84,13 @@ window.GAME = {
       ]
     },
     {
-      type: "crown",
+      type: "finale",
       title: "The Dumbest Question of 2026",
-      blurb: "The grand finale. Together we crown this year's dumbest question. Vote with the team and earn double points.",
+      blurb: "Grand finale. Write the dumbest question you can think of, then everyone votes to crown the Dumbest Question of 2026. Votes are worth double.",
       items: [
-        { q: "Which one is the Dumbest Question of 2026?" }   // options filled in below from Who Asked It?
+        { q: "Write your Dumbest Question of 2026." }
       ]
     }
   ]
 };
 
-// The finale's choices are this year's questions from Who Asked It?
-(() => {
-  const GAME = window.GAME;
-  const wa = GAME.rounds.find(r => r.type === "whoasked"), cr = GAME.rounds.find(r => r.type === "crown");
-  if (wa && cr) { cr.items[0].options = wa.items.map(i => i.q); cr.items[0].askers = wa.items.map(i => i.asker); }
-})();
