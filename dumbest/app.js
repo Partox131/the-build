@@ -121,7 +121,7 @@ function buildSteps(){
     } else {
       r.items.forEach((_, ii) => { steps.push({t:"ask",ri,ii},{t:"reveal",ri,ii}); });
     }
-    steps.push({t:"board", ri});
+    if (r.type !== "finale") steps.push({t:"board", ri});
   });
   steps.push({t:"podium"});
   return steps;
@@ -199,8 +199,8 @@ function host(){
     if (S.ans[k][pid]) { schedule(); return; }   // first answer locks
     let v = a.v;
     const r = G.rounds[s.ri], it = r.items[s.ii];
-    if (s.t === "submit") v = String(v||"").trim().slice(0, 160);
-    else if (s.t === "vote") { v = +v; const e = S.entries[keyOf(s)]||[]; if (!e[v] || e[v].pid === pid) return; }
+    if (s.t === "submit") { if (r.type === "finale" && !(S.finalists||[]).includes(pid)) return; v = String(v||"").trim().slice(0, 160); }
+    else if (s.t === "vote") { v = +v; const e = S.entries[keyOf(s)]||[]; if (!e[v] || (e[v].pid === pid && r.type !== "finale")) return; }
     else if (s.t === "wager") { const max = Math.max(score(S.step)[pid]||0, 300); v = Math.max(0, Math.min(max, Math.round(+v||0))); }
     else if (r.type === "price") { v = Math.max(0, +v); if (!isFinite(v)) return; }
     else if (r.type === "slider") { v = Math.max(0, Math.min(100, Math.round(+v))); if (!isFinite(v)) return; }
@@ -258,20 +258,33 @@ function host(){
       const E = S.entries[k] || [], V = S.ans["vote:"+k] || {};
       const votes = E.map(() => 0);
       for (const id in V) votes[V[id].v]++;
-      E.forEach((e, i) => d[e.pid] = (fin ? 200 : 100) + votes[i] * (fin ? 400 : 200));
       const mx = Math.max(0, ...votes);
-      E.forEach((e, i) => { if (mx > 0 && votes[i] === mx) d[e.pid] += fin ? 600 : 300; });
+      if (!fin){
+        E.forEach((e, i) => d[e.pid] = 100 + votes[i] * 200);
+        E.forEach((e, i) => { if (mx > 0 && votes[i] === mx) d[e.pid] += 300; });
+      }
       res.items = E.map((e, i) => ({text:e.text, pid:e.pid, votes:votes[i], win: mx > 0 && votes[i] === mx})).sort((a,b) => b.votes - a.votes);
     }
     S.deltas["d:"+k+"@"+S.step] = d;
     S.res[k] = res;
   }
 
+  function champ(){
+    const fi = G.rounds.findIndex(r => r.type === "finale");
+    if (fi < 0) return null;
+    const R = S.res[fi+":0"]; if (!R || !R.items) return null;
+    const w = R.items.filter(x => x.win);
+    return w.map(x => ({text: x.text, pid: x.pid, name: (S.players[x.pid]||{}).name, votes: x.votes}));
+  }
   function go(n){
     const ni = Math.max(0, Math.min(steps.length-1, S.step + n));
     if (ni === S.step) return;
     S.step = ni;
     const s = cur();
+    if (s.t === "intro" && G.rounds[s.ri].type === "finale"){
+      const sc = score(S.step);
+      S.finalists = Object.keys(S.players).sort((a,b) => (sc[b]||0) - (sc[a]||0) || S.players[a].at - S.players[b].at).slice(0, 3);
+    }
     if (s.t === "vote"){
       const k = keyOf(s), sub = S.ans["submit:"+k] || {};
       if (!S.entries[k] || S.entries[k].length !== Object.keys(sub).length)
@@ -285,6 +298,8 @@ function host(){
     const s = cur(), sc = score(S.step + 1);
     const o = { v:1, room:S.room, step:S.step, t:s.t, ts:Date.now() };
     o.players = Object.entries(S.players).map(([id,p]) => [id, p.name, sc[id]||0]);
+    if (s.t === "intro" && G.rounds[s.ri].type === "finale") o.finalists = S.finalists || [];
+    if (s.t === "podium") o.champ = champ();
     if (s.ri !== undefined){
       const r = G.rounds[s.ri];
       o.round = { n: s.ri+1, of: G.rounds.length, type: r.type, title: r.title, blurb: r.blurb };
@@ -296,6 +311,7 @@ function host(){
       if (it.cur) o.item.cur = it.cur;
       else if (it.options && s.t !== "wager") o.item.options = it.options;
       if (["ask","submit","vote","wager"].includes(s.t)) o.done = Object.keys(curAns());
+      if (r.type === "finale") o.finalists = S.finalists || [];
       if (s.t === "vote") o.entries = (S.entries[k]||[]).map(e => e.text);
       if (s.t === "reveal"){
         o.res = S.res[k] || {};
@@ -364,6 +380,11 @@ function host(){
         <div class="progress">${np} player${np===1?"":"s"} in</div>${chipsFor()}</div>
         <div class="qrbox"><div class="qr" style="width:min(100%,380px)">${qrSvg(url)}</div><div class="url">${esc(url.replace(/^https?:\/\//,""))}</div></div></div>`;
       next = "Start the game";
+    } else if (s.t === "intro" && r.type === "finale"){
+      const sc = score(S.step), F = S.finalists || [];
+      const card = (id, i) => id ? `${photo(nameOf(id)) ? `<img src="${esc(photo(nameOf(id)))}" alt="">` : ""}<span class="big">#${i+1}</span>${esc(nameOf(id))}<br>${fmt(sc[id]||0)}` : "";
+      main = `<div class="rnum">Round ${s.ri+1} of ${G.rounds.length} · Plot twist</div><h2 class="rtitle" style="font-size:clamp(40px,5.5vw,84px)">Only the top 3 can write the Dumbest Question of 2026</h2><div class="pod"><div class="p2">${card(F[1],1)}</div><div class="p1">${card(F[0],0)}</div><div class="p3">${card(F[2],2)}</div></div><p class="blurb">The finalists write a question on their phones. Then everyone votes. The question with the most votes is crowned.</p>`;
+      next = "Finalists, start writing";
     } else if (s.t === "intro"){
       main = `<div class="rnum">Round ${s.ri+1} of ${G.rounds.length}</div><h2 class="rtitle">${esc(r.title)}</h2><p class="blurb">${esc(r.blurb)}</p>`;
       next = r.type === "bet" ? "Open wagers" : "First question";
@@ -375,6 +396,10 @@ function host(){
       else if (opts) main += `<div class="opts" ${r.type === "crown" ? 'style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"' : ""}>${opts.map(o => `<div class="opt" ${r.type === "crown" ? 'style="font-size:19px;font-weight:600"' : ""}>${photo(o) ? `<img src="${esc(photo(o))}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:12px;border:3px solid #111">` : ""}${esc(o)}</div>`).join("")}</div>`;
       main += `<div class="progress">${done.length} of ${np} answered</div>${chipsFor(done)}`;
       next = "Reveal";
+    } else if (s.t === "submit" && r.type === "finale"){
+      const F = S.finalists || [];
+      main = `${head}<h2 class="question">The finalists are writing…</h2><p class="blurb">Everyone else, get ready to vote.</p><div class="progress">${F.filter(id => done.includes(id)).length} of ${F.length} finalists submitted</div><div class="chips">${F.map(id => `<span class="chip ${done.includes(id) ? "on" : ""}">${av(id,nameOf(id))}${esc(nameOf(id))}</span>`).join("")}</div>`;
+      next = "Start voting";
     } else if (s.t === "submit"){
       main = `${head}<h2 class="question">${esc(it.q)}</h2><p class="blurb">Write yours on your phone. Entries stay anonymous until the reveal.</p><div class="progress">${done.length} of ${np} submitted</div>${chipsFor(done)}`;
       next = "Start voting";
@@ -413,7 +438,7 @@ function host(){
         main += `<div class="chips">${ids.map(id => `<span class="chip ${D[id]>0?"on":""}">${av(id,nameOf(id))}${esc(nameOf(id))} ${D[id]>0?"+":""}${fmt(D[id])}</span>`).join("")}</div>`;
       } else {
         main += `<div class="entries">${(R.items||[]).map(x => `<div class="entry ${x.win?"win":""}">${esc(x.text)}<b>${esc(nameOf(x.pid))} · ${x.votes} vote${x.votes===1?"":"s"}</b></div>`).join("")}</div>`;
-        if (r.type === "finale"){ const w = (R.items||[]).find(x => x.win); if (w) main = `<div class="crown">The Dumbest Question of 2026</div>` + main; }
+        if (r.type === "finale") main = `<div class="crown">The Dumbest Question of 2026</div>` + main.replace(/<h2 class="question"[^]*?<\/h2>/, "");
       }
       next = "Next";
     } else if (s.t === "board"){
@@ -424,7 +449,8 @@ function host(){
     } else if (s.t === "podium"){
       const sc = score(S.step+1), ids = Object.keys(S.players).sort((a,b) => (sc[b]||0)-(sc[a]||0));
       const p = i => ids[i] ? `${photo(nameOf(ids[i])) ? `<img src="${esc(photo(nameOf(ids[i])))}" alt="">` : ""}<span class="big">#${i+1}</span>${esc(nameOf(ids[i]))}<br>${fmt(sc[ids[i]]||0)}` : "";
-      main = `<div class="crown" style="font-family:Anton,sans-serif">Champion of Dumb Questions 2026</div><div class="pod"><div class="p2">${p(1)}</div><div class="p1">${p(0)}</div><div class="p3">${p(2)}</div></div>${boardHtml(16)}`;
+      const C = champ() || [];
+      main = `<div class="crown">Champion of Dumb Questions 2026</div>` + (C.length ? C.map(c => `<div class="champ">${photo(c.name) ? `<img src="${esc(photo(c.name))}" alt="">` : ""}<div><div class="cq">“${esc(c.text)}”</div><div class="cn">${esc(c.name || "?")} · ${c.votes} vote${c.votes===1?"":"s"}</div></div></div>`).join("") : `<p class="blurb" style="text-align:center;margin:0 auto">No votes were cast in the finale.</p>`) + `<h3 class="big" style="font-size:36px;margin-top:10px">Final scores</h3>${boardHtml(16)}`;
       next = "";
     }
 
@@ -535,18 +561,23 @@ function player(room){
     const locked = answered() || (pending && pending.step === st.step);
     const lockMsg = answered() ? "Locked in." : "Sending…";
     if (t === "lobby") b = waitBox("You're in!", "Look at the shared screen. The game starts soon.");
+    else if (t === "intro" && R.type === "finale"){
+      const F = st.finalists || [], names = F.map(id => (st.players.find(p => p[0] === id)||[])[1]).filter(Boolean);
+      b = F.includes(me.pid) ? waitBox("You made the top 3!", "Plot twist: only the top 3 write the Dumbest Question of 2026. Get ready to write yours.") : waitBox("Plot twist!", `Only the top 3 write the Dumbest Question of 2026: ${names.join(", ")}. You'll vote for the best one.`);
+    }
     else if (t === "intro") b = `<span class="tag">Round ${R.n} of ${R.of}</span><h2>${esc(R.title)}</h2><p class="q" style="font-weight:600">${esc(R.blurb)}</p>`;
     else if (t === "ask" || t === "submit" || t === "vote" || t === "wager"){
       const head = `<span class="tag">${esc(R.title)}${I.of > 1 ? ` · ${I.n}/${I.of}` : ""}</span>`;
-      if (locked) b = head + (t === "wager" ? `<div class="q">Bet locked. The question appears when everyone has bet.</div>` : `<div class="q">${esc(I.q)}</div>`) + waitBox(lockMsg, "Waiting for everyone else.");
+      if (t === "submit" && R.type === "finale" && !(st.finalists||[]).includes(me.pid)) b = head + waitBox("The finalists are writing…", "Get ready to vote.");
+      else if (locked) b = head + (t === "wager" ? `<div class="q">Bet locked. The question appears when everyone has bet.</div>` : `<div class="q">${esc(I.q)}</div>`) + waitBox(lockMsg, "Waiting for everyone else.");
       else if (t === "wager"){
         const max = (st.max||{})[me.pid] || 300, v = draft.w ?? Math.round(max/2);
         b = head + `<div class="q">How much do you bet?</div><div class="sval" id="sv">${fmt(v)}</div><input type="range" id="rg" min="0" max="${max}" step="10" value="${v}"><div class="scale"><span>0</span><span>${fmt(max)} (all in)</span></div><button class="pri" id="go">Lock my bet</button>`;
       } else if (t === "submit"){
-        b = head + `<div class="q">${esc(I.q)}</div><textarea id="tx" maxlength="160" placeholder="Make it dumb…">${esc(draft.tx||"")}</textarea><button class="pri" id="go">Submit</button>`;
+        b = head + `<div class="q">${R.type === "finale" ? "You're a finalist! " : ""}${esc(I.q)}</div><textarea id="tx" maxlength="160" placeholder="Make it dumb…">${esc(draft.tx||"")}</textarea><button class="pri" id="go">Submit</button>`;
       } else if (t === "vote"){
         const E = st.entries || [];
-        b = head + `<div class="q">Vote for the best one</div><div class="pbtns">${E.map((e, i) => e === me.last ? "" : `<button data-v="${i}">${esc(e)}</button>`).join("")}</div>`;
+        b = head + `<div class="q">Vote for the best one</div><div class="pbtns">${E.map((e, i) => e === me.last && R.type !== "finale" ? "" : `<button data-v="${i}">${esc(e)}</button>`).join("")}</div>`;
       } else if (R.type === "price"){
         b = head + `<div class="q">${esc(I.q)}</div><input id="pr" type="number" inputmode="decimal" step="0.01" min="0" placeholder="${I.cur === "CAD" ? "CA$" : "US$"} your guess" value="${esc(draft.pr||"")}"><button class="pri" id="go">Lock my guess</button>`;
       } else if (R.type === "slider"){
@@ -555,12 +586,15 @@ function player(room){
       } else {
         b = head + `<div class="q">${esc(I.q)}</div><div class="pbtns">${(I.options||[]).map((o, i) => `<button data-v="${i}">${photo(o) ? `<img src="${esc(photo(o))}" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:10px">` : ""}${esc(o)}</button>`).join("")}</div>`;
       }
+    } else if (t === "reveal" && R.type === "finale"){
+      const w = ((st.res||{}).items||[]).filter(x => x.win);
+      b = `<span class="tag">${esc(R.title)}</span>` + (w.length ? w.map(x => `<div class="card"><div class="q">“${esc(x.text)}”</div><p style="margin:6px 0 0;font-weight:800">${esc(x.name||"?")} · ${x.votes} vote${x.votes===1?"":"s"}</p></div>`).join("") : waitBox("No votes", "")) + `<p style="text-align:center;font-weight:800">Look at the shared screen.</p>`;
     } else if (t === "reveal"){
       const d = (st.d||{})[me.pid] || 0;
       b = `<span class="tag">${esc(R.title)}</span><div class="q">${esc(I.q)}</div><div class="delta ${d<0?"neg":""}">${d>0?"+":""}${fmt(d)}</div><p style="text-align:center;font-weight:800">${d>0 ? "Nice." : d<0 ? "Ouch." : "No points this time."} Look at the shared screen.</p>`;
     } else if (t === "board" || t === "podium"){
       const ps = st.players.slice().sort((a,b) => b[2]-a[2]), rank = ps.findIndex(p => p[0] === me.pid) + 1;
-      b = waitBox(`#${rank} of ${ps.length}`, t === "podium" ? "Final standings. Thanks for playing the dumbest game of the year." : `You have ${fmt(mine()[2])} points.`);
+      b = waitBox(`#${rank} of ${ps.length}`, t === "podium" ? ((st.champ||[]).length ? `Dumbest Question of 2026: “${st.champ.map(c => c.text + "” by " + (c.name||"?")).join(" and “")}. ` : "") + "Thanks for playing the dumbest game of the year." : `You have ${fmt(mine()[2])} points.`);
     }
     const html = shell(b);
     if (html === lastHtml) return;

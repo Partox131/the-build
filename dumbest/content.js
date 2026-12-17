@@ -86,7 +86,7 @@ window.GAME = {
     {
       type: "finale",
       title: "The Dumbest Question of 2026",
-      blurb: "Grand finale. Write the dumbest question you can think of, then everyone votes to crown the Dumbest Question of 2026. Votes are worth double.",
+      blurb: "Plot twist! Only the top 3 players write a question. Everyone votes, and the winner is crowned the Dumbest Question of 2026.",
       items: [
         { q: "Write your Dumbest Question of 2026." }
       ]
