@@ -89,10 +89,45 @@ const Music = (() => {
     },
     stop(){ on = false; clearInterval(timer); LS.set("dq-music", false); if (master){ master.disconnect(); master = null; } },
     toggle(){ on ? this.stop() : this.start(); },
+    fanfare(){
+      try {
+        ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();
+        const out = ctx.createGain(); out.gain.value = 0.7 * this.vol + 0.05; out.connect(ctx.destination);
+        const t0 = ctx.currentTime + 0.05;
+        const hit = (m, t, d, g) => [0, 7, 12].forEach((iv, j) => {
+          const o = ctx.createOscillator(), v = ctx.createGain(), lp = ctx.createBiquadFilter();
+          o.type = "sawtooth"; o.frequency.value = 440 * Math.pow(2, (m + iv - 69)/12) * (j === 1 ? 1.003 : 1);
+          lp.type = "lowpass"; lp.frequency.value = 3200;
+          v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(g, t+0.02); v.gain.setValueAtTime(g, t+d*0.7); v.gain.exponentialRampToValueAtTime(0.0001, t+d);
+          o.connect(lp); lp.connect(v); v.connect(out); o.start(t); o.stop(t+d+0.05);
+        });
+        [[60,0,.18],[60,.2,.18],[60,.4,.18],[64,.6,.5],[62,1.15,.18],[64,1.35,.18],[67,1.55,1.4]].forEach(([m,t,d]) => hit(m, t0+t, d, 0.09));
+        for (let i = 0; i < 24; i++){ const t = t0 + 1.55 + i*0.045; const b = ctx.createBuffer(1, 2400, ctx.sampleRate), x = b.getChannelData(0); for (let k=0;k<x.length;k++) x[k]=(Math.random()*2-1)*Math.pow(1-k/x.length,2); const sN = ctx.createBufferSource(), v = ctx.createGain(); v.gain.value = 0.12*(1-i/24); sN.buffer = b; sN.connect(v); v.connect(out); sN.start(t); }
+      } catch(e){}
+    },
     get vol(){ const v = LS.get("dq-vol"); return typeof v === "number" ? v : 0.35; },
     setVol(v){ LS.set("dq-vol", v); if (master) master.gain.setTargetAtTime(0.6 * v, ctx.currentTime, 0.05); }
   };
 })();
+
+function confetti(n = 160){
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  let layer = document.getElementById("confetti");
+  if (!layer){ layer = document.createElement("div"); layer.id = "confetti"; document.body.appendChild(layer); }
+  const cols = ["#f6c445","#d7261e","#2fbf63","#4dd2ff","#ffffff","#ff7ac8"];
+  for (let i = 0; i < n; i++){
+    const c = document.createElement("i");
+    const w = 6 + Math.random()*8;
+    c.style.cssText = `left:${Math.random()*100}%;width:${w}px;height:${w*(Math.random()<.5?0.45:1.6)}px;background:${cols[i%cols.length]};animation-duration:${3+Math.random()*3.5}s;animation-delay:${Math.random()*2.5}s;--dx:${(Math.random()*2-1)*160}px;--r:${(Math.random()*2-1)*1080}deg;border-radius:${Math.random()<.3?"50%":"2px"}`;
+    layer.appendChild(c);
+    c.addEventListener("animationend", () => c.remove());
+  }
+}
+let celebrated = -1;
+function celebrate(key){
+  if (celebrated === key) return; celebrated = key;
+  confetti(); setTimeout(() => confetti(120), 2600); setTimeout(() => confetti(90), 5600);
+}
 
 function net(msg){ if (msg){ $net.textContent = msg; $net.hidden = false; } else $net.hidden = true; }
 
@@ -291,6 +326,7 @@ function host(){
         S.entries[k] = shuffle(Object.keys(sub).map(pid => ({pid, text: sub[pid].v})));
     }
     if (s.t === "reveal") compute();
+    if (s.t === "podium"){ celebrate("host"); if (Music.on || Music.want()) Music.fanfare(); }
     save(); publish(); render();
   }
 
@@ -450,7 +486,7 @@ function host(){
       const sc = score(S.step+1), ids = Object.keys(S.players).sort((a,b) => (sc[b]||0)-(sc[a]||0));
       const p = i => ids[i] ? `${photo(nameOf(ids[i])) ? `<img src="${esc(photo(nameOf(ids[i])))}" alt="">` : ""}<span class="big">#${i+1}</span>${esc(nameOf(ids[i]))}<br>${fmt(sc[ids[i]]||0)}` : "";
       const C = champ() || [];
-      main = `<div class="crown">Champion of Dumb Questions 2026</div>` + (C.length ? C.map(c => `<div class="champ">${photo(c.name) ? `<img src="${esc(photo(c.name))}" alt="">` : ""}<div><div class="cq">“${esc(c.text)}”</div><div class="cn">${esc(c.name || "?")} · ${c.votes} vote${c.votes===1?"":"s"}</div></div></div>`).join("") : `<p class="blurb" style="text-align:center;margin:0 auto">No votes were cast in the finale.</p>`) + `<h3 class="big" style="font-size:36px;margin-top:10px">Final scores</h3>${boardHtml(16)}`;
+      main = `<div class="crown">Champion of Dumb Questions 2026</div>` + (C.length ? C.map(c => `<div class="champ"><span class="tag win">Winner</span>${photo(c.name) ? `<img src="${esc(photo(c.name))}" alt="">` : ""}<div><div class="cq">“${esc(c.text)}”</div><div class="cn">${esc(c.name || "?")} · ${c.votes} vote${c.votes===1?"":"s"}</div></div></div>`).join("") : `<p class="blurb" style="text-align:center;margin:0 auto">No votes were cast in the finale.</p>`) + `<h3 class="big" style="font-size:36px;margin-top:10px">Final scores</h3>${boardHtml(16)}`;
       next = "";
     }
 
@@ -594,8 +630,10 @@ function player(room){
       b = `<span class="tag">${esc(R.title)}</span><div class="q">${esc(I.q)}</div><div class="delta ${d<0?"neg":""}">${d>0?"+":""}${fmt(d)}</div><p style="text-align:center;font-weight:800">${d>0 ? "Nice." : d<0 ? "Ouch." : "No points this time."} Look at the shared screen.</p>`;
     } else if (t === "board" || t === "podium"){
       const ps = st.players.slice().sort((a,b) => b[2]-a[2]), rank = ps.findIndex(p => p[0] === me.pid) + 1;
-      b = waitBox(`#${rank} of ${ps.length}`, t === "podium" ? ((st.champ||[]).length ? `Dumbest Question of 2026: “${st.champ.map(c => c.text + "” by " + (c.name||"?")).join(" and “")}. ` : "") + "Thanks for playing the dumbest game of the year." : `You have ${fmt(mine()[2])} points.`);
+      if (t === "podium") b = `<span class="tag">Dumbest Question of 2026</span>` + (st.champ||[]).map(c => `<div class="card" style="background:var(--y)"><div class="q">“${esc(c.text)}”</div><p style="margin:6px 0 0;font-weight:800">Winner: ${esc(c.name||"?")} · ${c.votes} vote${c.votes===1?"":"s"}</p></div>`).join(""); else b = "";
+      b += waitBox(`#${rank} of ${ps.length}`, t === "podium" ? "Final standings. Thanks for playing the dumbest game of the year." : `You have ${fmt(mine()[2])} points.`);
     }
+    if (t === "podium") setTimeout(() => celebrate("p" + st.step), 50);
     const html = shell(b);
     if (html === lastHtml) return;
     lastHtml = html;
